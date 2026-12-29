@@ -1073,6 +1073,41 @@
     // ── Conexión automática con Google Sheets (CSV fijo + refresco 60s) ──
     const DEFAULT_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1M9hIB5uAO-tLUq5hnW6m5BSLdZgmpIGcBBpjAZPjpyg/edit?gid=1397965546#gid=1397965546';
     const MATERIAL_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1EBg5zFtamjDwSeGwsKMDGhsriZKQim-4oXvOWXcQGb0/edit?pli=1&gid=1156425867#gid=1156425867';
+    const SYNC_API_URL = 'https://script.google.com/macros/s/AKfycbwrt3hCTraxFWTry7htc2hVX_QBH-x3DWQsG1mG_mNGkcRErcQW3neEiPfZV2qiWsmu/exec';
+
+    async function pullCloudState() {
+      try {
+        const resp = await fetch(`${SYNC_API_URL}?_t=${Date.now()}`, { cache: 'no-store' });
+        if (!resp.ok) return false;
+        const data = await resp.json();
+        if (!data || typeof data !== 'object') return false;
+        if (data.manualStatuses && typeof data.manualStatuses === 'object') {
+          manualStatuses = data.manualStatuses;
+        }
+        if (Array.isArray(data.techs) && data.techs.length > 0) {
+          const byKey = {};
+          data.techs.forEach(ct => { byKey[normalizeText(ct.name)] = ct; });
+          techs = techs.map(t => {
+            if (t.isContractor) return t;
+            const ct = byKey[normalizeText(t.name)];
+            if (ct && (ct.manualLocked || ct.originNeg || ct.destNeg)) {
+              return {
+                ...t,
+                originNeg: ct.originNeg || '',
+                destNeg: ct.destNeg || '',
+                status: ct.status || t.status,
+                manualLocked: !!ct.manualLocked
+              };
+            }
+            return t;
+          });
+        }
+        return true;
+      } catch (err) {
+        console.warn('[Cloud Sync] Error leyendo nube:', err);
+        return false;
+      }
+    }
     const MANUAL_STATUS_KEY = 'olimpica_tecnicos_v2_manual_status';
     const MANUAL_BASELINE_DONE_KEY = 'olimpica_tecnicos_v2_manual_baseline_done';
     let materialStatusByRadicado = {}; // { radKey: { exists: true, closed: boolean } }
@@ -1371,6 +1406,9 @@
         const coreKey = CORE_TECH_NAMES[idx];
         const ex = existingMap[normalizeText(base.name)];
         const active = activeFrontByCore[coreKey];
+        if (ex && ex.manualLocked) {
+          return { ...base, ...ex, isContractor: false };
+        }
         if (active) {
           return {
             ...base,
@@ -1378,6 +1416,7 @@
             originNeg: active.originNeg,
             destNeg: ex && ex.destNeg && ex.destNeg !== active.originNeg ? ex.destNeg : '',
             status: 'en_sitio',
+            manualLocked: false,
             isContractor: false
           };
         }
@@ -1580,7 +1619,8 @@
       try {
         const [mainRes, matRes] = await Promise.allSettled([
           fetchSheetCsvSmart(DEFAULT_SHEET_URL),
-          fetchSheetCsvSmart(MATERIAL_SHEET_URL)
+          fetchSheetCsvSmart(MATERIAL_SHEET_URL),
+          pullCloudState()
         ]);
 
         if (matRes.status === 'fulfilled' && matRes.value) {
