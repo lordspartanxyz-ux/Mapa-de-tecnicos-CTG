@@ -47,17 +47,37 @@
       overflow: hidden;
     }
     aside {
-      width: 390px;
-      min-width: 320px;
+      width: 305px;
+      min-width: 260px;
       background: #ffffff;
       border-right: 1px solid #cbd5e1;
       display: flex;
       flex-direction: column;
       z-index: 900;
       overflow-y: auto;
+      transition: width 0.22s ease, min-width 0.22s ease, opacity 0.18s ease;
     }
+    body.panel-hidden aside {
+      width: 0 !important;
+      min-width: 0 !important;
+      border-right: none;
+      overflow: hidden;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .panel-toggle-btn {
+      background: rgba(255, 255, 255, 0.15);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      border-radius: 999px;
+      padding: 6px 13px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .panel-toggle-btn:hover { background: rgba(255, 255, 255, 0.25); }
     .panel-section {
-      padding: 14px;
+      padding: 10px 12px;
       border-bottom: 1px solid #e2e8f0;
     }
     .section-title {
@@ -494,6 +514,64 @@
       aside { width: 100%; height: 48%; }
       #map { height: 52%; }
     }
+    /* Windows-style floating notification stack for new requests */
+    .notif-stack {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      display: flex;
+      flex-direction: column-reverse;
+      gap: 10px;
+      z-index: 2500;
+      max-width: 340px;
+      width: calc(100vw - 36px);
+      pointer-events: none;
+    }
+    .win-notif {
+      pointer-events: auto;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-left: 5px solid #f59e0b;
+      border-radius: 10px;
+      padding: 11px 13px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+      cursor: pointer;
+      animation: notifIn 0.28s ease-out;
+      transition: transform 0.15s ease, opacity 0.2s ease;
+    }
+    .win-notif:hover { transform: translateX(-3px); border-color: #f59e0b; }
+    @keyframes notifIn {
+      from { transform: translateX(110%); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+    .win-notif-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .win-notif-title {
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: #fde047;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .win-notif-close {
+      background: none;
+      border: none;
+      color: #94a3b8;
+      font-size: 0.85rem;
+      padding: 0 3px;
+      cursor: pointer;
+      line-height: 1;
+    }
+    .win-notif-close:hover { color: #ffffff; }
+    .win-notif-store { font-size: 0.86rem; font-weight: 800; color: #ffffff; margin-bottom: 2px; }
+    .win-notif-rad { font-size: 0.72rem; font-weight: 700; color: #93c5fd; margin-bottom: 2px; }
+    .win-notif-body { font-size: 0.76rem; color: #e2e8f0; line-height: 1.35; }
   </style>
 </head>
 <body>
@@ -508,6 +586,7 @@
       <div class="stat-pill">Contratistas: <span id="stat-contractors" style="color:#94a3b8;">0</span></div>
       <div class="stat-pill">En camino: <span id="stat-moving">0</span></div>
       <div class="stat-pill">Solicitudes nuevas: <span id="stat-new-req" style="color:#fde047;">0</span></div>
+      <button id="togglePanelBtn" class="panel-toggle-btn" title="Ocultar o mostrar panel lateral">◧ Ocultar panel</button>
       <button id="manualRefreshBtn" style="background:#2563eb;color:#ffffff;border:1px solid rgba(255,255,255,0.28);border-radius:999px;padding:6px 14px;font-size:0.79rem;font-weight:700;cursor:pointer;">↻ Actualizar</button>
     </div>
   </header>
@@ -555,11 +634,12 @@
     <div id="map"></div>
   </div>
 
+    <div id="notifStack" class="notif-stack"></div>
   <div id="toast" class="toast"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
-    const STORES = [{"negocio": "1105", "nombre": "SAO 105 LA PLAZUELA", "formato": "SAO", "ciudad": "CARTAGENA", "barrio": "105 La Plazuela", "direccion": "OLIMPICA LA PLAZUELA DG 31 71 130", "contacto": "GARCIA ROMERO KETY DEL CARMEN", "celular": "3164935795", "lat": 10.3899558, "lng": -75.4785777}, {"negocio": "1112", "nombre": "SAO 112 SAN FELIPE", "formato": "SAO", "ciudad": "CARTAGENA", "barrio": "112 San Felipe", "direccion": "CL 30 KR 17 - 94 LOCAL 13", "contacto": "PUELLO QUINTANA NORA ISABEL", "celular": "3015789105", "lat": 10.419979, "lng": -75.5396556}, {"negocio": "1127", "nombre": "SAO 127 GRAN MANZANA", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "127 Gran Manzana", "direccion": "DG 38A TR 82 - 12 LOC ANCL", "contacto": "CARDONA ACEVEDO KAREN PATRICIA", "celular": "3215362218", "lat": 10.3984276, "lng": -75.4587348}, {"negocio": "613", "nombre": "SDO 613 LA PLAZUELA", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "613 La Plazuela", "direccion": "613 La Plazuela", "contacto": "DE ARCO CONRADO SINDY PAOLA", "celular": "3045517421", "lat": 10.390031, "lng": -75.478018}, {"negocio": "1101", "nombre": "STO 101 BADILLO", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "101 Badillo-Centro", "direccion": "CR 8 8–69 EL CENTRO", "contacto": "ROGERS OSPINA MAISHURY REGINA", "celular": "3137731344", "lat": 10.4245973, "lng": -75.5482334}, {"negocio": "1102", "nombre": "STO 102 MATUNA", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "102 La Matuna-Centro", "direccion": "CR 9 # 32 - 38 STO 102 MATUNA", "contacto": "MALDONADO AURELA HECTOR JOSE", "celular": "3166122819", "lat": 10.4242978, "lng": -75.5461414}, {"negocio": "1103", "nombre": "STO 103 BOCAGRANDE", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "103 Bocagrande", "direccion": "CR 2 CL 12 - 37 STO 103 BOCAGRANDE", "contacto": "DE DIEGO PEREZ DIANA PATRICIA", "celular": "3017162964", "lat": 10.4111706, "lng": -75.550662}, {"negocio": "1104", "nombre": "STO 104 LOS EJECUTIVOS", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "104 Los Ejecutivos", "direccion": "CL 31 59 58", "contacto": "DIAZ THERAN HERNAN ENRIQUE", "celular": "3012558877", "lat": 10.3975184, "lng": -75.4935386}, {"negocio": "1106", "nombre": "STO 106 TORICES", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "106 La Española", "direccion": "CR 17 CL 38A-4 TORICES SEC ESPANOLA", "contacto": "CASTILLA CASTAÑO WUALTER ALBERTO", "celular": "3185041425", "lat": 10.4277679, "lng": -75.5356983}, {"negocio": "1107", "nombre": "STO 107 PIE DE LA POPA", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "107 Pie de la Popa", "direccion": "CL 30 CR 20 - 93 STO 107 PIE DE LA POPA", "contacto": "AHUMADA MARTINEZ DADEYBYS", "celular": "3006915775", "lat": 10.4202786, "lng": -75.5326561}, {"negocio": "1108", "nombre": "STO 108 CRISANTO LUQUE", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "108 Crisanto Luque", "direccion": "AV CRISANTO LUQUE", "contacto": "ORTEGA LUNA LORENA DEL CARMEN", "celular": "3012092698", "lat": 10.3939816, "lng": -75.517212}, {"negocio": "1109", "nombre": "STO 109 BUENOS AIRES", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "109 Ceballos", "direccion": "OLIMPICA BUENOS AIRES", "contacto": "GARCIA SIERRA CARLOS ENRIQUE", "celular": "3008767772", "lat": 10.3884653, "lng": -75.5029506}, {"negocio": "1110", "nombre": "STO 110 BLAS DE LEZO", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "110 Blas de Lezo", "direccion": "CL 2G MZ 47-1 BLAS DE LEZZO", "contacto": "GUERRERO GONGORA CARLOS ALBERTO", "celular": "3012786774", "lat": 10.3906417, "lng": -75.488384}, {"negocio": "1113", "nombre": "STO 113 TRECE DE JUNIO", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "113 13 de Junio", "direccion": "DGÂ 32 # 70 - 33 13 De Junio STO 113 TRECE DE JUNIO", "contacto": "DIAZ BLANQUICETT ANGEL ANTONIO", "celular": "3008041022", "lat": 10.4022832, "lng": -75.4821312}, {"negocio": "1114", "nombre": "STO 114 VILLA CANDELARIA", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "114 VILLA CANDELARIA", "direccion": "Transversal 54 # 106 - 99 STO 114 VILLA CANDELARIA", "contacto": "ESPITER VILLARREAL JORGE RAFAEL", "celular": "3002464364", "lat": 10.4020247, "lng": -75.4622287}, {"negocio": "1115", "nombre": "STO 115 OUTLET BOSQUE", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "115 Nuevo Bosque", "direccion": "DG 26 56G–6 LOC 9 NUEVO BOSQUE", "contacto": "FLOREZ DEVOZ YASIRIS PAOLA", "celular": "3006658373", "lat": 10.3888097, "lng": -75.5046633}, {"negocio": "1116", "nombre": "STO 116 ARJONA", "formato": "STO", "ciudad": "ARJONA", "barrio": "116 ARJONA (ARJONA)", "direccion": "CR 44 49 SN", "contacto": "TAPIAS GUERRA NADER LUIS", "celular": "3157995751", "lat": 10.2534153, "lng": -75.3454745}, {"negocio": "1117", "nombre": "STO 117 TURBACO", "formato": "STO", "ciudad": "TURBACO", "barrio": "117 TURBACO (TURBACO)", "direccion": "CR 15A SN SUPERTIENDA OLIMPICA", "contacto": "MORENO ORTIZ RAFAEL MANUEL", "celular": "3166202400", "lat": 10.3297756, "lng": -75.4118921}, {"negocio": "1118", "nombre": "STO 118 PEDRO DE HEREDIA", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "118 Pedro de Heredia", "direccion": "AV PEDRO DE HEREDIA CL 31", "contacto": "ESPITIA GONZALEZ MARGARITA", "celular": "3046451167", "lat": 10.4076305, "lng": -75.5134784}, {"negocio": "1119", "nombre": "STO 119 LOS CAMPANOS", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "119 San José de los Campanos", "direccion": "CRÂ 19 CL 31 A - 343 STO 119 LOS CAMPANOS", "contacto": "CASTRO ESALAS WENDY JOHANA", "celular": "3015238264", "lat": 10.3840212, "lng": -75.4617846}, {"negocio": "1120", "nombre": "STO 120 SAN FERNANDO", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "120 San Fernando", "direccion": "CR 83 22B 234", "contacto": "RODELO JIMENEZ INGRIS DEL CARMEN", "celular": "3046798862", "lat": 10.3819698, "lng": -75.4690162}, {"negocio": "1122", "nombre": "STO 122 CARMELO", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "122 CARMELO", "direccion": "CR 71 MZ 3-112", "contacto": "CARLOS ANDRES DOMINGUEZ PABON", "celular": "3017513273", "lat": 10.3807067, "lng": -75.4842469}, {"negocio": "1123", "nombre": "STO 123 CAMPESTRE", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "123 CAMPESTRE", "direccion": "CL 10 57 204 LT 2", "contacto": "FERNANDEZ JIMENEZ MAURICIO ALEJANDRO", "celular": "3107398998", "lat": 10.3766324, "lng": -75.499319}, {"negocio": "1124", "nombre": "STO 124 CASTELLANA MALL", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "124 CASTELLANA MALL", "direccion": "OLIMPICA LA CASTELLANA", "contacto": "CABALLERO TORRES EGLIS ISABEL", "celular": "3126283547", "lat": 10.3926217, "lng": -75.4881836}, {"negocio": "1125", "nombre": "STO 125 ZARAGOCILLA", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "125 Zaragocilla", "direccion": "TV 51 26 I-49 ZARAGOCILLA", "contacto": "SARMIENTO OLIVEROS JOSE FABIAN", "celular": "3023992725", "lat": 10.3959892, "lng": -75.5046697}, {"negocio": "1126", "nombre": "STO 126 PARQUE HEREDIA", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "126 PARQUE HEREDIA", "direccion": "CR 83B DG 36B-920 LOC 101 CC PARQUE HEREDIA", "contacto": "VARGAS PUELLO NINA PAOLA", "celular": "3014240011", "lat": 10.3921996, "lng": -75.4614135}, {"negocio": "1128", "nombre": "STO 128 TURBACO PLAZA 90", "formato": "STO", "ciudad": "TURBACO", "barrio": "128 TURBACO PLAZA 90 (TURBACO)", "direccion": "C.C. PLAZA 90 Local 101 - OLIMPICA S.A", "contacto": "PAJARO BARRIOS SERGIO DE JESUS", "celular": "3116758756", "lat": 10.3401749, "lng": -75.4218228}, {"negocio": "1129", "nombre": "STO 129 MANGA", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "129 Manga", "direccion": "CL 26 18B–62 MANGA", "contacto": "BARRIOS LOPEZ ERLIN", "celular": "3014375184", "lat": 10.4152752, "lng": -75.5388127}, {"negocio": "142", "nombre": "STO 142 GETSEMANI", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "142 Getsemaní", "direccion": "142 Getsemaní", "contacto": "CANTILLO HERNANDEZ ADIANA KAROLINA", "celular": "3107191571", "lat": 10.4210408, "lng": -75.5452627}, {"negocio": "143", "nombre": "STO 143 MORROS", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "143 Morros", "direccion": "143 Morros", "contacto": "FERNANDEZ MAURICIO", "celular": "3107398998", "lat": 10.4637444, "lng": -75.5025809}, {"negocio": "1609", "nombre": "STO 609 BAZURTO", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "609 Bazurto", "direccion": "CL 32 # 24 - 104 STO 609 BAZURTO", "contacto": "LEONES GARCIA WILMAN ALFREDO", "celular": "3046491602", "lat": 10.41296, "lng": -75.52373}, {"negocio": "1610", "nombre": "STO 610 24 HORAS", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "610 Bocagrande 24h", "direccion": "K.3 5 185 BOCAGRANDE", "contacto": "PADILLA GUZMAN JAIME ENRIQUE", "celular": "3014914100", "lat": 10.4000533, "lng": -75.5571578}];
+    const STORES = [{"negocio": "1105", "nombre": "SAO 105 LA PLAZUELA", "formato": "SAO", "ciudad": "CARTAGENA", "barrio": "105 La Plazuela", "direccion": "OLIMPICA LA PLAZUELA DG 31 71 130", "contacto": "GARCIA ROMERO KETY DEL CARMEN", "celular": "3164935795", "lat": 10.3899558, "lng": -75.4785777}, {"negocio": "1112", "nombre": "SAO 112 SAN FELIPE", "formato": "SAO", "ciudad": "CARTAGENA", "barrio": "112 San Felipe", "direccion": "CL 30 KR 17 - 94 LOCAL 13", "contacto": "PUELLO QUINTANA NORA ISABEL", "celular": "3015789105", "lat": 10.419979, "lng": -75.5396556}, {"negocio": "1127", "nombre": "SAO 127 GRAN MANZANA", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "127 Gran Manzana", "direccion": "DG 38A TR 82 - 12 LOC ANCL", "contacto": "CARDONA ACEVEDO KAREN PATRICIA", "celular": "3215362218", "lat": 10.3984276, "lng": -75.4587348}, {"negocio": "613", "nombre": "SDO 613 LA PLAZUELA", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "613 La Plazuela", "direccion": "613 La Plazuela", "contacto": "DE ARCO CONRADO SINDY PAOLA", "celular": "3045517421", "lat": 10.390031, "lng": -75.478018}, {"negocio": "1101", "nombre": "STO 101 BADILLO", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "101 Badillo-Centro", "direccion": "CR 8 8–69 EL CENTRO", "contacto": "ROGERS OSPINA MAISHURY REGINA", "celular": "3137731344", "lat": 10.4245973, "lng": -75.5482334}, {"negocio": "1102", "nombre": "STO 102 MATUNA", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "102 La Matuna-Centro", "direccion": "CR 9 # 32 - 38 STO 102 MATUNA", "contacto": "MALDONADO AURELA HECTOR JOSE", "celular": "3166122819", "lat": 10.4242978, "lng": -75.5461414}, {"negocio": "1103", "nombre": "STO 103 BOCAGRANDE", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "103 Bocagrande", "direccion": "CR 2 CL 12 - 37 STO 103 BOCAGRANDE", "contacto": "DE DIEGO PEREZ DIANA PATRICIA", "celular": "3017162964", "lat": 10.4111706, "lng": -75.550662}, {"negocio": "1104", "nombre": "STO 104 LOS EJECUTIVOS", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "104 Los Ejecutivos", "direccion": "CL 31 59 58", "contacto": "DIAZ THERAN HERNAN ENRIQUE", "celular": "3012558877", "lat": 10.3975184, "lng": -75.4935386}, {"negocio": "1106", "nombre": "STO 106 TORICES", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "106 La Española", "direccion": "CR 17 CL 38A-4 TORICES SEC ESPANOLA", "contacto": "CASTILLA CASTAÑO WUALTER ALBERTO", "celular": "3185041425", "lat": 10.4277679, "lng": -75.5356983}, {"negocio": "1107", "nombre": "STO 107 PIE DE LA POPA", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "107 Pie de la Popa", "direccion": "CL 30 CR 20 - 93 STO 107 PIE DE LA POPA", "contacto": "AHUMADA MARTINEZ DADEYBYS", "celular": "3006915775", "lat": 10.4202786, "lng": -75.5326561}, {"negocio": "1108", "nombre": "STO 108 CRISANTO LUQUE", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "108 Crisanto Luque", "direccion": "AV CRISANTO LUQUE", "contacto": "ORTEGA LUNA LORENA DEL CARMEN", "celular": "3012092698", "lat": 10.3939816, "lng": -75.517212}, {"negocio": "1109", "nombre": "STO 109 BUENOS AIRES", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "109 Ceballos", "direccion": "OLIMPICA BUENOS AIRES", "contacto": "GARCIA SIERRA CARLOS ENRIQUE", "celular": "3008767772", "lat": 10.3884653, "lng": -75.5029506}, {"negocio": "1110", "nombre": "STO 110 BLAS DE LEZO", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "110 Blas de Lezo", "direccion": "CL 2G MZ 47-1 BLAS DE LEZZO", "contacto": "GUERRERO GONGORA CARLOS ALBERTO", "celular": "3012786774", "lat": 10.3906417, "lng": -75.488384}, {"negocio": "1113", "nombre": "STO 113 TRECE DE JUNIO", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "113 13 de Junio", "direccion": "DGÂ 32 # 70 - 33 13 De Junio STO 113 TRECE DE JUNIO", "contacto": "DIAZ BLANQUICETT ANGEL ANTONIO", "celular": "3008041022", "lat": 10.4022832, "lng": -75.4821312}, {"negocio": "1114", "nombre": "STO 114 VILLA CANDELARIA", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "114 VILLA CANDELARIA", "direccion": "Transversal 54 # 106 - 99 STO 114 VILLA CANDELARIA", "contacto": "ESPITER VILLARREAL JORGE RAFAEL", "celular": "3002464364", "lat": 10.4020247, "lng": -75.4622287}, {"negocio": "1115", "nombre": "STO 115 OUTLET BOSQUE", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "115 Nuevo Bosque", "direccion": "DG 26 56G–6 LOC 9 NUEVO BOSQUE", "contacto": "FLOREZ DEVOZ YASIRIS PAOLA", "celular": "3006658373", "lat": 10.3888097, "lng": -75.5046633}, {"negocio": "1116", "nombre": "STO 116 ARJONA", "formato": "STO", "ciudad": "ARJONA", "barrio": "116 ARJONA (ARJONA)", "direccion": "CR 44 49 SN", "contacto": "TAPIAS GUERRA NADER LUIS", "celular": "3157995751", "lat": 10.2534153, "lng": -75.3454745}, {"negocio": "1117", "nombre": "STO 117 TURBACO", "formato": "STO", "ciudad": "TURBACO", "barrio": "117 TURBACO (TURBACO)", "direccion": "CR 15A SN SUPERTIENDA OLIMPICA", "contacto": "MORENO ORTIZ RAFAEL MANUEL", "celular": "3166202400", "lat": 10.3297756, "lng": -75.4118921}, {"negocio": "1118", "nombre": "STO 118 PEDRO DE HEREDIA", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "118 Pedro de Heredia", "direccion": "AV PEDRO DE HEREDIA CL 31", "contacto": "ESPITIA GONZALEZ MARGARITA", "celular": "3046451167", "lat": 10.4076305, "lng": -75.5134784}, {"negocio": "1119", "nombre": "STO 119 LOS CAMPANOS", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "119 San José de los Campanos", "direccion": "CRÂ 19 CL 31 A - 343 STO 119 LOS CAMPANOS", "contacto": "CASTRO ESALAS WENDY JOHANA", "celular": "3015238264", "lat": 10.3840212, "lng": -75.4617846}, {"negocio": "1120", "nombre": "STO 120 SAN FERNANDO", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "120 San Fernando", "direccion": "CR 83 22B 234", "contacto": "RODELO JIMENEZ INGRIS DEL CARMEN", "celular": "3046798862", "lat": 10.3819698, "lng": -75.4690162}, {"negocio": "1122", "nombre": "STO 122 CARMELO", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "122 CARMELO", "direccion": "CR 71 MZ 3-112", "contacto": "CARLOS ANDRES DOMINGUEZ PABON", "celular": "3017513273", "lat": 10.3807067, "lng": -75.4842469}, {"negocio": "1123", "nombre": "STO 123 CAMPESTRE", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "123 CAMPESTRE", "direccion": "CL 10 57 204 LT 2", "contacto": "FERNANDEZ JIMENEZ MAURICIO ALEJANDRO", "celular": "3107398998", "lat": 10.3766324, "lng": -75.499319}, {"negocio": "1124", "nombre": "STO 124 CASTELLANA MALL", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "124 CASTELLANA MALL", "direccion": "OLIMPICA LA CASTELLANA", "contacto": "CABALLERO TORRES EGLIS ISABEL", "celular": "3126283547", "lat": 10.3926217, "lng": -75.4881836}, {"negocio": "1125", "nombre": "STO 125 ZARAGOCILLA", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "125 Zaragocilla", "direccion": "TV 51 26 I-49 ZARAGOCILLA", "contacto": "SARMIENTO OLIVEROS JOSE FABIAN", "celular": "3023992725", "lat": 10.3959892, "lng": -75.5046697}, {"negocio": "1126", "nombre": "STO 126 PARQUE HEREDIA", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "126 PARQUE HEREDIA", "direccion": "CR 83B DG 36B-920 LOC 101 CC PARQUE HEREDIA", "contacto": "VARGAS PUELLO NINA PAOLA", "celular": "3014240011", "lat": 10.3921996, "lng": -75.4614135}, {"negocio": "1128", "nombre": "SAO 128 TURBACO PLAZA 90", "formato": "SAO", "ciudad": "TURBACO", "barrio": "128 TURBACO PLAZA 90 (TURBACO)", "direccion": "C.C. PLAZA 90 Local 101 - OLIMPICA S.A", "contacto": "PAJARO BARRIOS SERGIO DE JESUS", "celular": "3116758756", "lat": 10.3401749, "lng": -75.4218228}, {"negocio": "1129", "nombre": "STO 129 MANGA", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "129 Manga", "direccion": "CL 26 18B–62 MANGA", "contacto": "BARRIOS LOPEZ ERLIN", "celular": "3014375184", "lat": 10.4152752, "lng": -75.5388127}, {"negocio": "142", "nombre": "STO 142 GETSEMANI", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "142 Getsemaní", "direccion": "142 Getsemaní", "contacto": "CANTILLO HERNANDEZ ADIANA KAROLINA", "celular": "3107191571", "lat": 10.4210408, "lng": -75.5452627}, {"negocio": "143", "nombre": "STO 143 MORROS", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "143 Morros", "direccion": "143 Morros", "contacto": "FERNANDEZ MAURICIO", "celular": "3107398998", "lat": 10.4637444, "lng": -75.5025809}, {"negocio": "1609", "nombre": "STO 609 BAZURTO", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "609 Bazurto", "direccion": "CL 32 # 24 - 104 STO 609 BAZURTO", "contacto": "LEONES GARCIA WILMAN ALFREDO", "celular": "3046491602", "lat": 10.41296, "lng": -75.52373}, {"negocio": "1610", "nombre": "STO 610 24 HORAS", "formato": "STO", "ciudad": "CARTAGENA", "barrio": "610 Bocagrande 24h", "direccion": "K.3 5 185 BOCAGRANDE", "contacto": "PADILLA GUZMAN JAIME ENRIQUE", "celular": "3014914100", "lat": 10.4000533, "lng": -75.5571578}];
     const STORAGE_KEY = 'olimpica_tecnicos_v2_state';
     const PALETTE = ['#0f766e', '#7c3aed', '#ea580c', '#db2777', '#0284c7', '#4d7c0f', '#b45309', '#4f46e5'];
 
@@ -792,6 +872,7 @@
           .bindPopup(popupHtml)
           .addTo(storesLayer);
         marker.on('click', () => {
+          if (document.body.classList.contains('panel-hidden')) setPanelHidden(false);
           renderStoreRequestsPanel(s.negocio);
         });
       });
@@ -1073,6 +1154,62 @@
     // ── Conexión automática con Google Sheets (CSV fijo + refresco 60s) ──
     const DEFAULT_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1M9hIB5uAO-tLUq5hnW6m5BSLdZgmpIGcBBpjAZPjpyg/edit?gid=1397965546#gid=1397965546';
     const MATERIAL_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1EBg5zFtamjDwSeGwsKMDGhsriZKQim-4oXvOWXcQGb0/edit?pli=1&gid=1156425867#gid=1156425867';
+    const SYNC_API_URL = 'https://script.google.com/macros/s/AKfycbwrt3hCTraxFWTry7htc2hVX_QBH-x3DWQsG1mG_mNGkcRErcQW3neEiPfZV2qiWsmu/exec';
+
+    async function pullCloudState() {
+      try {
+        const resp = await fetch(`${SYNC_API_URL}?_t=${Date.now()}`, { cache: 'no-store' });
+        if (!resp.ok) return false;
+        const data = await resp.json();
+        if (!data || typeof data !== 'object') return false;
+        if (data.manualStatuses && typeof data.manualStatuses === 'object') {
+          manualStatuses = data.manualStatuses;
+        }
+        if (Array.isArray(data.techs) && data.techs.length > 0) {
+          const byKey = {};
+          data.techs.forEach(ct => { byKey[normalizeText(ct.name)] = ct; });
+          const seenKeys = new Set();
+          techs = techs.map(t => {
+            const k = normalizeText(t.name);
+            seenKeys.add(k);
+            const ct = byKey[k];
+            if (ct && (ct.manualLocked || ct.originNeg || ct.destNeg)) {
+              return {
+                ...t,
+                originNeg: ct.originNeg || '',
+                destNeg: ct.destNeg || '',
+                status: ct.status || t.status,
+                manualLocked: !!ct.manualLocked,
+                isContractor: typeof ct.isContractor === 'boolean' ? ct.isContractor : !!t.isContractor,
+                updatedAt: ct.updatedAt || 0
+              };
+            }
+            return t;
+          });
+          // Add any manually locked contractor from cloud not yet in local list
+          data.techs.forEach((ct, idx) => {
+            const k = normalizeText(ct.name);
+            if (!seenKeys.has(k) && (ct.manualLocked || ct.originNeg || ct.destNeg) && !isCoreTech(ct.name)) {
+              techs.push({
+                id: ct.id || 'ctr_cloud_' + idx,
+                name: ct.name,
+                color: ct.color || '#64748b',
+                originNeg: ct.originNeg || '',
+                destNeg: ct.destNeg || '',
+                status: ct.status || 'en_sitio',
+                isContractor: true,
+                manualLocked: true,
+                updatedAt: ct.updatedAt || 0
+              });
+            }
+          });
+        }
+        return true;
+      } catch (err) {
+        console.warn('[Cloud Sync] Error leyendo nube:', err);
+        return false;
+      }
+    }
     const MANUAL_STATUS_KEY = 'olimpica_tecnicos_v2_manual_status';
     const MANUAL_BASELINE_DONE_KEY = 'olimpica_tecnicos_v2_manual_baseline_done';
     let materialStatusByRadicado = {}; // { radKey: { exists: true, closed: boolean } }
@@ -1185,7 +1322,12 @@
       const numMatch = q.match(/\b(\d{3,4})\b/);
       if (numMatch) {
         const code = numMatch[1];
-        const byCode = STORES.find(s => s.negocio === code || shortCode(s.negocio) === code);
+        const codeShort = shortCode(code);
+        const byCode = STORES.find(s =>
+          s.negocio === code ||
+          shortCode(s.negocio) === code ||
+          shortCode(s.negocio) === codeShort
+        );
         if (byCode) return byCode.negocio;
       }
       const byName = STORES.find(s => {
@@ -1199,6 +1341,83 @@
     function setSyncStatus(msg, type = '') {
       if (type === 'err') console.warn('[Sheets Sync]', msg.replace(/<[^>]+>/g, ''));
       else console.info('[Sheets Sync]', msg.replace(/<[^>]+>/g, ''));
+    }
+
+    // ── Notificaciones emergentes estilo Windows para solicitudes nuevas ──
+    let notifiedReqKeys = null; // Seeded on first sync so only genuinely new arrivals pop up
+
+    function showNewRequestNotif(req, store) {
+      const stack = document.getElementById('notifStack');
+      if (!stack || !store) return;
+
+      const card = document.createElement('div');
+      card.className = 'win-notif';
+      card.innerHTML = `
+        <div class="win-notif-head">
+          <span class="win-notif-title">Nueva solicitud de servicio</span>
+          <button class="win-notif-close" title="Cerrar">✕</button>
+        </div>
+        <div class="win-notif-store">${store.nombre}</div>
+        ${req.radicado ? `<div class="win-notif-rad">Radicado: ${req.radicado}</div>` : ''}
+        <div class="win-notif-body">${req.novedad || 'Sin descripción de novedad'}</div>
+      `;
+
+      const closeBtn = card.querySelector('.win-notif-close');
+      const dismiss = () => {
+        card.style.opacity = '0';
+        card.style.transform = 'translateX(110%)';
+        setTimeout(() => card.remove(), 220);
+      };
+      closeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        dismiss();
+      });
+
+      card.addEventListener('click', () => {
+        if (typeof setPanelHidden === 'function' && document.body.classList.contains('panel-hidden')) {
+          setPanelHidden(false);
+        }
+        map.setView([store.lat, store.lng], 15, { animate: true });
+        renderStoreRequestsPanel(store.negocio);
+        dismiss();
+      });
+
+      stack.appendChild(card);
+      // Auto-dismiss after 14 seconds
+      setTimeout(dismiss, 14000);
+
+      // Optional native Windows/Browser notification if permission was granted
+      try {
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification(`Nueva solicitud · ${store.nombre}`, {
+            body: `${req.radicado ? req.radicado + ' — ' : ''}${req.novedad || 'Sin novedad'}`
+          });
+        }
+      } catch (e) {}
+    }
+
+    function notifyNewlyArrivedRequests(grouped) {
+      const currentNewMap = {};
+      Object.keys(grouped).forEach(neg => {
+        grouped[neg].forEach(req => {
+          if (req.isTrulyNew) currentNewMap[req.reqKey] = { req, neg };
+        });
+      });
+
+      if (notifiedReqKeys === null) {
+        // First load baseline: remember existing new requests without spamming popups
+        notifiedReqKeys = new Set(Object.keys(currentNewMap));
+        return;
+      }
+
+      Object.keys(currentNewMap).forEach(k => {
+        if (!notifiedReqKeys.has(k)) {
+          notifiedReqKeys.add(k);
+          const { req, neg } = currentNewMap[k];
+          const store = storeByNeg[neg];
+          showNewRequestNotif(req, store);
+        }
+      });
     }
 
     function applyCsvData(csvText, sourceLabel) {
@@ -1335,6 +1554,7 @@
           if (req.isTrulyNew) detectedNew.add(req.id);
         });
       });
+      notifyNewlyArrivedRequests(grouped);
 
       requestsByNeg = grouped;
       newReqIds = detectedNew;
@@ -1371,6 +1591,9 @@
         const coreKey = CORE_TECH_NAMES[idx];
         const ex = existingMap[normalizeText(base.name)];
         const active = activeFrontByCore[coreKey];
+        if (ex && ex.manualLocked) {
+          return { ...base, ...ex, isContractor: false };
+        }
         if (active) {
           return {
             ...base,
@@ -1378,6 +1601,7 @@
             originNeg: active.originNeg,
             destNeg: ex && ex.destNeg && ex.destNeg !== active.originNeg ? ex.destNeg : '',
             status: 'en_sitio',
+            manualLocked: false,
             isContractor: false
           };
         }
@@ -1391,19 +1615,33 @@
         };
       });
 
-      // Append contractors as available (not assigned to any store on the map)
+      // Append contractors: keep manualLocked assignments intact across 60s refreshes
+      const addedCtrKeys = new Set();
       Object.keys(contractorsFound).forEach((cKey, idx) => {
         const cName = contractorsFound[cKey];
         const ex = existingMap[cKey];
-        merged.push({
-          id: ex ? ex.id : 'ctr_' + idx + '_' + Date.now(),
-          name: cName,
-          color: ex ? ex.color : '#64748b',
-          originNeg: '',
-          destNeg: '',
-          status: 'disponible',
-          isContractor: true
-        });
+        addedCtrKeys.add(cKey);
+        if (ex && ex.manualLocked) {
+          merged.push({ ...ex, name: cName, isContractor: true });
+        } else {
+          merged.push({
+            id: ex ? ex.id : 'ctr_' + idx + '_' + Date.now(),
+            name: cName,
+            color: ex ? ex.color : '#64748b',
+            originNeg: '',
+            destNeg: '',
+            status: 'disponible',
+            manualLocked: false,
+            isContractor: true
+          });
+        }
+      });
+      // Keep any manually assigned contractor even if not present in the latest 30-day CSV rows
+      techs.forEach(t => {
+        const k = normalizeText(t.name);
+        if (t.isContractor && t.manualLocked && !addedCtrKeys.has(k)) {
+          merged.push({ ...t, isContractor: true });
+        }
       });
 
       techs = merged;
@@ -1578,10 +1816,14 @@
 
     async function syncFromSheetUrl() {
       try {
-        const [mainRes, matRes] = await Promise.allSettled([
+        const [mainRes, matRes, cloudRes] = await Promise.allSettled([
           fetchSheetCsvSmart(DEFAULT_SHEET_URL),
-          fetchSheetCsvSmart(MATERIAL_SHEET_URL)
+          fetchSheetCsvSmart(MATERIAL_SHEET_URL),
+          pullCloudState()
         ]);
+        if (cloudRes.status === 'fulfilled' && cloudRes.value) {
+          renderTechsOnMapAndList();
+        }
 
         if (matRes.status === 'fulfilled' && matRes.value) {
           const parsed = parseMaterialCsv(matRes.value);
@@ -1616,6 +1858,24 @@
     populateStoreSelects();
     populateTechSelect();
     renderTechsOnMapAndList();
+    const PANEL_HIDDEN_KEY = 'olimpica_visor_panel_hidden';
+    function setPanelHidden(hidden) {
+      document.body.classList.toggle('panel-hidden', hidden);
+      const btn = document.getElementById('togglePanelBtn');
+      if (btn) btn.textContent = hidden ? '◧ Mostrar panel' : '◧ Ocultar panel';
+      try { localStorage.setItem(PANEL_HIDDEN_KEY, hidden ? '1' : '0'); } catch (e) {}
+      // Recalculate Leaflet map size after sidebar animation completes
+      setTimeout(() => map.invalidateSize(), 260);
+    }
+
+    document.getElementById('togglePanelBtn')?.addEventListener('click', () => {
+      setPanelHidden(!document.body.classList.contains('panel-hidden'));
+    });
+
+    if (localStorage.getItem(PANEL_HIDDEN_KEY) === '1') {
+      setPanelHidden(true);
+    }
+
     document.getElementById('manualRefreshBtn').addEventListener('click', async () => {
       const btn = document.getElementById('manualRefreshBtn');
       const prev = btn.textContent;
