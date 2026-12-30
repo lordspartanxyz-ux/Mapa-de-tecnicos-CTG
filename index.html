@@ -1204,9 +1204,12 @@
             }
           });
         }
+        const ctrsLog = techs.filter(t => t.isContractor && (t.originNeg || t.destNeg || t.manualLocked))
+          .map(t => `${t.name} (${t.originNeg || 'sin tienda'})`).join(', ');
+        console.info('[Cloud Sync v3] OK · Contratistas nube:', ctrsLog || 'ninguno');
         return true;
       } catch (err) {
-        console.warn('[Cloud Sync] Error leyendo nube:', err);
+        console.warn('[Cloud Sync v3] Error leyendo nube:', err);
         return false;
       }
     }
@@ -1841,6 +1844,9 @@
           throw new Error(mainRes.reason ? mainRes.reason.message : 'No se pudo leer la hoja principal.');
         }
         applyCsvData(mainRes.value, 'Google Sheets');
+        const ctrsAfter = techs.filter(t => t.isContractor && (t.originNeg || t.destNeg || t.manualLocked))
+          .map(t => `${t.name} (${t.originNeg || 'sin tienda'})`).join(', ');
+        console.info('[Cloud Sync v3] Después de CSV · Contratistas activos:', ctrsAfter || 'ninguno');
       } catch (err) {
         setSyncStatus('No se pudo actualizar automáticamente (' + err.message + ').', 'err');
         showToast('Error al sincronizar: ' + err.message);
