@@ -1189,7 +1189,7 @@
           // Add any manually locked contractor from cloud not yet in local list
           data.techs.forEach((ct, idx) => {
             const k = normalizeText(ct.name);
-            if (!seenKeys.has(k) && ct.manualLocked && ct.isContractor) {
+            if (!seenKeys.has(k) && (ct.manualLocked || ct.originNeg || ct.destNeg) && !isCoreTech(ct.name)) {
               techs.push({
                 id: ct.id || 'ctr_cloud_' + idx,
                 name: ct.name,
@@ -1816,11 +1816,14 @@
 
     async function syncFromSheetUrl() {
       try {
-        const [mainRes, matRes] = await Promise.allSettled([
+        const [mainRes, matRes, cloudRes] = await Promise.allSettled([
           fetchSheetCsvSmart(DEFAULT_SHEET_URL),
           fetchSheetCsvSmart(MATERIAL_SHEET_URL),
           pullCloudState()
         ]);
+        if (cloudRes.status === 'fulfilled' && cloudRes.value) {
+          renderTechsOnMapAndList();
+        }
 
         if (matRes.status === 'fulfilled' && matRes.value) {
           const parsed = parseMaterialCsv(matRes.value);
