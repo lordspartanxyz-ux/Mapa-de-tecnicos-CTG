@@ -1168,19 +1168,40 @@
         if (Array.isArray(data.techs) && data.techs.length > 0) {
           const byKey = {};
           data.techs.forEach(ct => { byKey[normalizeText(ct.name)] = ct; });
+          const seenKeys = new Set();
           techs = techs.map(t => {
-            if (t.isContractor) return t;
-            const ct = byKey[normalizeText(t.name)];
+            const k = normalizeText(t.name);
+            seenKeys.add(k);
+            const ct = byKey[k];
             if (ct && (ct.manualLocked || ct.originNeg || ct.destNeg)) {
               return {
                 ...t,
                 originNeg: ct.originNeg || '',
                 destNeg: ct.destNeg || '',
                 status: ct.status || t.status,
-                manualLocked: !!ct.manualLocked
+                manualLocked: !!ct.manualLocked,
+                isContractor: typeof ct.isContractor === 'boolean' ? ct.isContractor : !!t.isContractor,
+                updatedAt: ct.updatedAt || 0
               };
             }
             return t;
+          });
+          // Add any manually locked contractor from cloud not yet in local list
+          data.techs.forEach((ct, idx) => {
+            const k = normalizeText(ct.name);
+            if (!seenKeys.has(k) && ct.manualLocked && ct.isContractor) {
+              techs.push({
+                id: ct.id || 'ctr_cloud_' + idx,
+                name: ct.name,
+                color: ct.color || '#64748b',
+                originNeg: ct.originNeg || '',
+                destNeg: ct.destNeg || '',
+                status: ct.status || 'en_sitio',
+                isContractor: true,
+                manualLocked: true,
+                updatedAt: ct.updatedAt || 0
+              });
+            }
           });
         }
         return true;
@@ -1594,19 +1615,33 @@
         };
       });
 
-      // Append contractors as available (not assigned to any store on the map)
+      // Append contractors: keep manualLocked assignments intact across 60s refreshes
+      const addedCtrKeys = new Set();
       Object.keys(contractorsFound).forEach((cKey, idx) => {
         const cName = contractorsFound[cKey];
         const ex = existingMap[cKey];
-        merged.push({
-          id: ex ? ex.id : 'ctr_' + idx + '_' + Date.now(),
-          name: cName,
-          color: ex ? ex.color : '#64748b',
-          originNeg: '',
-          destNeg: '',
-          status: 'disponible',
-          isContractor: true
-        });
+        addedCtrKeys.add(cKey);
+        if (ex && ex.manualLocked) {
+          merged.push({ ...ex, name: cName, isContractor: true });
+        } else {
+          merged.push({
+            id: ex ? ex.id : 'ctr_' + idx + '_' + Date.now(),
+            name: cName,
+            color: ex ? ex.color : '#64748b',
+            originNeg: '',
+            destNeg: '',
+            status: 'disponible',
+            manualLocked: false,
+            isContractor: true
+          });
+        }
+      });
+      // Keep any manually assigned contractor even if not present in the latest 30-day CSV rows
+      techs.forEach(t => {
+        const k = normalizeText(t.name);
+        if (t.isContractor && t.manualLocked && !addedCtrKeys.has(k)) {
+          merged.push({ ...t, isContractor: true });
+        }
       });
 
       techs = merged;
